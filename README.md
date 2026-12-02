@@ -43,9 +43,24 @@
 
 OSM由来データを公開・再利用する際は、[OpenStreetMapの著作権とライセンス](https://www.openstreetmap.org/copyright)に従い、`© OpenStreetMap contributors` の表示とODbLへのリンクを維持してください。
 
+### 背景地図を切り替える
+
+地図右上の「背景地図」から、シンプル・街歩き・地理院（淡色）・航空写真の4種類と、「その他の背景地図」の地理院 標準・ダークを選べます。初期表示はシンプルです。利用者が選んだ背景はブラウザの `localStorage`（`saitama-art-map.basemap.v1`）に保存し、再訪時に復元します。住所や現在地は保存しません。
+
+| 表示 | 種類 | 配信元 |
+| --- | --- | --- |
+| シンプル・街歩き・ダーク | ベクター | [OpenFreeMap](https://openfreemap.org/)（Positron / Liberty / Dark） |
+| 地理院（淡色）・地理院 標準・航空写真 | ラスター | [地理院タイル](https://maps.gsi.go.jp/development/ichiran.html) |
+
+ベクター背景は、`vendor/maplibre-gl/` に同梱した MapLibre GL JS 6.19.0（BSD-3-Clause）と `vendor/maplibre-gl-leaflet/` の MapLibre GL Leaflet 0.1.4（ISC）で描画します。これらは初めてベクター背景を表示するときだけ読み込みます。背景は専用Paneに常に1枚だけ置き、切り替えてもスポット、現在地、ルート、表示位置は変わりません。
+
+ベクター背景を表示できない場合（WebGL2非対応、通信失敗、`file://` で開いた場合など）は、地理院 淡色へ一度だけ自動で切り替えます。淡色も取得できない場合は案内を表示し、一覧は引き続き使えます。出典は背景とズームに合わせて地図右下に表示します。URL・表示名・出典は `assets/basemap.js` にまとめています。
+
 ### 現在地から徒歩ルートを表示する
 
-画面上部の「現在地を取得」ボタンでは、ブラウザのGeolocation APIで取得した位置と精度範囲を地図へ表示します。各施設の詳細画面冒頭にある「徒歩ルートを表示」ボタンでは、現在地から施設までの経路、距離、所要時間の目安を地図内へ表示します。
+画面上部の「現在地で探す」ボタンでは、ブラウザのGeolocation APIで取得した位置と精度範囲を地図へ表示し、現在地から3km以内のスポットを近い順に表示します。現在地がさいたま市外の場合は、大宮駅周辺を起点にします。市内外の判定には、国土交通省「[国土数値情報（行政区域データ）2025年版](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html)」から抽出したさいたま市10区の境界（`assets/saitama-boundary.js`）を使い、ボタンを押したときにだけ読み込みます。
+
+各施設の詳細画面冒頭にある「徒歩ルートを表示」ボタンでは、現在地から施設までの経路、距離、所要時間の目安を地図内へ表示します。
 
 ルート表示には [Leaflet Routing Machine 3.2.12](https://www.liedman.net/leaflet-routing-machine/) を選定し、配布ファイルを `vendor/leaflet-routing-machine/` へ同梱しています。経路計算はFOSSGISが公開する徒歩用OSRMサービスを利用し、OpenStreetMapの道路データを基に計算します。距離・時間・通行可否は目安であり、現地の状況や交通規制を優先してください。公開サービスはフェアユースを前提とするため、大量アクセスを伴う運用では専用のルーティング基盤へ切り替えてください。
 
@@ -68,11 +83,15 @@ flowchart LR
 
 - `index.html`：データを埋め込んだPure HTML + JavaScript版ビューア。静的ホスティングの入口であり、直接開いても利用可能
 - `assets/map.css`・`assets/map.js`：トップページのスタイルと地図ビューアの処理
+- `assets/basemap.js`：背景地図の一覧・出典・切り替えUI・自動切り替え
+- `assets/saitama-boundary.js`：近く検索の市内外判定に使うさいたま市の境界
 - `vendor/leaflet/`：静的版へ同梱したLeaflet.js 1.9.4
 - `vendor/leaflet-routing-machine/`：徒歩ルート表示用に同梱したLeaflet Routing Machine 3.2.12
+- `vendor/maplibre-gl/`・`vendor/maplibre-gl-leaflet/`：ベクター背景地図用に同梱したMapLibre GL JS 6.19.0とMapLibre GL Leaflet 0.1.4
 - `data/arts_council_saitama_art_resources_official_gsi_pending.csv`：施設、国土地理院座標、場所分類を含む作業用CSV
 - `data/open_data/111007_public_facility.csv`：公開用候補CSV。OSM照合列を含む
 - `data/copyrighted/arts_council_saitama_articles.csv`：記事・画像メタデータ。オープンデータ対象外
+- `data/spot-web-links.json`：施設IDごとの公式サイト・SNSのリンク。詳細画面の基本情報「HP/SNS」欄にリンクとして表示
 - `data/copyrighted/images/`：公式掲載画像から作成した表示用WebP。オープンデータ対象外
 
 詳しい列定義と注意点は `data/open_data/README.md` と `data/copyrighted/README.md` を参照してください。
@@ -92,7 +111,7 @@ python3 scripts/scrape_artscouncil_articles.py
 # 4. 記事画像をダウンロードし、長辺1280px・品質78のWebPへ変換
 python3 scripts/download_article_images.py
 
-# 5. 3つのCSVをindex.htmlへ埋め込み、静的版を再生成
+# 5. 3つのCSVとWebリンクをindex.htmlへ埋め込み、静的版を再生成
 python3 scripts/build_static_map.py
 ```
 
@@ -100,9 +119,9 @@ python3 scripts/build_static_map.py
 
 ## 静的版の表示
 
-`index.html` をダブルクリックするか、ブラウザへドラッグすると `file://` のまま表示できます。施設CSV、記事CSV、OSM照合CSVはBase64としてHTML内に埋め込まれ、Leaflet.jsとLeaflet Routing Machine本体も `vendor/` から読み込むため、React、Node.js、ビルド環境、ローカルHTTPサーバーは不要です。
+`index.html` をダブルクリックするか、ブラウザへドラッグすると `file://` のまま表示できます。施設CSV、記事CSV、OSM照合CSV、WebリンクはBase64としてHTML内に埋め込まれ、Leaflet.jsとLeaflet Routing Machine本体も `vendor/` から読み込むため、React、Node.js、ビルド環境、ローカルHTTPサーバーは不要です。
 
-記事画像は `data/copyrighted/images/` のWebPを相対パスで表示します。このため、`index.html`、`assets/`、`data/`、`vendor/` の位置関係を維持してください。OpenStreetMapの背景地図タイルと徒歩ルートの取得にはインターネット接続が必要です。
+記事画像は `data/copyrighted/images/` のWebPを相対パスで表示します。このため、`index.html`、`assets/`、`data/`、`vendor/` の位置関係を維持してください。背景地図タイルと徒歩ルートの取得にはインターネット接続が必要です。`file://` ではベクター背景（シンプル・街歩き・ダーク）を表示できないため、地理院タイルの背景に切り替わります。全種類の背景はHTTPSの静的ホスティング、または `http://localhost` で確認してください。
 
 現在地の取得にはブラウザ上で位置情報の利用許可が必要です。ブラウザによっては `file://` で位置情報を利用できないため、その場合はHTTPSの静的ホスティング、または `http://localhost` から開いてください。位置情報はブラウザ内でルート検索に使用し、このリポジトリのCSVへ保存しません。
 

@@ -22,6 +22,8 @@ DATASETS = {
     "article": ("data/copyrighted/arts_council_saitama_articles.csv", "id"),
     "osm": ("data/open_data/111007_public_facility.csv", "ID"),
 }
+# 施設ID → 公式サイト・SNSのリンク。基本情報の「HP/SNS」欄に表示する。
+WEB_LINKS = "data/spot-web-links.json"
 # 連絡がついていない調査先の施設ID。掲載対象に戻す場合はここから外す。
 PENDING_CONTACT_IDS = {"5", "7", "11", "17", "21", "22", "23", "25", "27", "28", "35"}
 PENDING_PUBLIC_IDS = {f"ACS{int(spot_id):04d}" for spot_id in PENDING_CONTACT_IDS}
@@ -43,6 +45,14 @@ def encoded_datasets() -> dict[str, str]:
             writer.writerow(headers)
             writer.writerows(row for row in rows if row and row[id_index] not in excluded_ids)
         datasets[name] = base64.b64encode(filtered.getvalue().encode("utf-8-sig")).decode("ascii")
+    links = json.loads((REPOSITORY_ROOT / WEB_LINKS).read_text(encoding="utf-8"))
+    for spot_id, entries in links.items():
+        if not all(re.match(r"https?://", entry.get("url", "")) and entry.get("label") for entry in entries):
+            raise ValueError(f"{WEB_LINKS} の施設ID {spot_id} に不正なリンクがあります")
+    published = {key: value for key, value in links.items() if key not in PENDING_CONTACT_IDS}
+    datasets["webLinks"] = base64.b64encode(
+        json.dumps(published, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).decode("ascii")
     return datasets
 
 
