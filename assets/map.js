@@ -205,6 +205,18 @@ function embeddedCsv(name) {
     Uint8Array.from(binary, (character) => character.charCodeAt(0)),
   );
 }
+const webUrl = (value) => {
+  try {
+    const u = new URL(value);
+    return ["https:", "http:"].includes(u.protocol) ? u.href : "";
+  } catch {
+    return "";
+  }
+};
+const isWebLinkKey = (key) =>
+  ["HP", "HP/SNS", "SNS"].includes(
+    key.normalize("NFKC").replace(/\s/g, "").toUpperCase(),
+  );
 function imageUrl(image) {
   return image?.local_path && !image.local_path.includes("..")
     ? `./data/copyrighted/${image.local_path}`
@@ -259,14 +271,84 @@ function setNearMessage(message, state = "") {
     .querySelector("#near-clear")
     .classList.toggle("visible", Boolean(nearbyLocation));
 }
-function setNearbyLocation(location) {
+// 現在地がさいたま市外のときに使う検索起点。
+const CITY_ORIGIN = {
+  lat: 35.9064,
+  lon: 139.6239,
+  label: "大宮駅周辺",
+  source: "city",
+};
+let cityBoundaryRequest = null,
+  nearbyToken = 0;
+function loadCityBoundary() {
+  if (window.SAITAMA_CITY_BOUNDARY)
+    return Promise.resolve(window.SAITAMA_CITY_BOUNDARY);
+  if (!cityBoundaryRequest)
+    cityBoundaryRequest = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "./assets/saitama-boundary.js";
+      script.onload = () =>
+        window.SAITAMA_CITY_BOUNDARY
+          ? resolve(window.SAITAMA_CITY_BOUNDARY)
+          : reject(new Error("市境界を読み込めません"));
+      script.onerror = () => reject(new Error("市境界を読み込めません"));
+      document.head.append(script);
+    }).catch((error) => {
+      cityBoundaryRequest = null;
+      throw error;
+    });
+  return cityBoundaryRequest;
+}
+function insideRing(point, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [x1, y1] = ring[j],
+      [x2, y2] = ring[i];
+    if (
+      y1 > point.lat !== y2 > point.lat &&
+      point.lon < x1 + ((x2 - x1) * (point.lat - y1)) / (y2 - y1)
+    )
+      inside = !inside;
+  }
+  return inside;
+}
+function insideCity(point, boundary) {
+  return boundary.some(
+    ([outer, ...holes]) =>
+      insideRing(point, outer) && !holes.some((hole) => insideRing(point, hole)),
+  );
+}
+async function useCurrentForNearby(location) {
+  const token = ++nearbyToken;
+  let inCity = true;
+  try {
+    inCity = insideCity(location, await loadCityBoundary());
+  } catch {
+    // 境界を読み込めない場合は、従来どおり現在地を起点にする。
+  }
+  if (token !== nearbyToken) return;
+  if (inCity)
+    setNearbyLocation({
+      lat: location.lat,
+      lon: location.lon,
+      label: "現在地",
+      source: "current",
+    });
+  else
+    setNearbyLocation(
+      { ...CITY_ORIGIN },
+      `現在地がさいたま市外のため、${CITY_ORIGIN.label}を起点に3km以内を近い順に表示しています。`,
+    );
+}
+function setNearbyLocation(location, message = "") {
+  nearbyToken++;
   nearbyLocation = location;
   selectedDistance = 3000;
   if (addressMarker) {
     map.removeLayer(addressMarker);
     addressMarker = null;
   }
-  if (location.source === "address") {
+  if (location.source !== "current") {
     const icon = L.divIcon({
       className: "nearby-marker-shell",
       html: '<span class="nearby-marker">起</span>',
@@ -279,14 +361,21 @@ function setNearbyLocation(location) {
     })
       .addTo(map)
       .bindPopup(
-        `<strong>検索した住所</strong><br>${escapeHtml(location.label)}`,
+        location.source === "city"
+          ? `<strong>検索起点</strong><br>${escapeHtml(location.label)}<br><small>現在地がさいたま市外のため</small>`
+          : `<strong>検索した住所</strong><br>${escapeHtml(location.label)}`,
       );
-  } else document.querySelector("#near-address").value = "";
-  setNearMessage(`${location.label}から3km以内を近い順に表示しています。`);
+  }
+  if (location.source !== "address")
+    document.querySelector("#near-address").value = "";
+  setNearMessage(
+    message || `${location.label}から3km以内を近い順に表示しています。`,
+  );
   filters();
   render();
 }
 function clearNearby() {
+  nearbyToken++;
   nearbyLocation = null;
   selectedDistance = 0;
   if (addressMarker) {
@@ -340,8 +429,7 @@ function applyCurrentLocation(position, focus = true, useForNearby = false) {
     "located",
     "現在地を取得しました。クリックすると再取得します。",
   );
-  if (useForNearby)
-    setNearbyLocation({ lat, lon, label: "現在地", source: "current" });
+  if (useForNearby) useCurrentForNearby(currentLocation);
   else if (focus) focusCurrentLocation();
   return currentLocation;
 }
@@ -351,25 +439,13 @@ function acquireCurrentLocation(
   useForNearby = false,
 ) {
   if (currentLocation && !refresh) {
-    if (useForNearby)
-      setNearbyLocation({
-        lat: currentLocation.lat,
-        lon: currentLocation.lon,
-        label: "現在地",
-        source: "current",
-      });
+    if (useForNearby) useCurrentForNearby(currentLocation);
     else if (focus) focusCurrentLocation();
     return Promise.resolve(currentLocation);
   }
   if (locationRequest)
     return locationRequest.then((location) => {
-      if (useForNearby)
-        setNearbyLocation({
-          lat: location.lat,
-          lon: location.lon,
-          label: "現在地",
-          source: "current",
-        });
+      if (useForNearby) useCurrentForNearby(location);
       else if (focus) focusCurrentLocation();
       return location;
     });
@@ -596,7 +672,8 @@ async function showRoute(x) {
     );
   }
 }
-function build(facilityText, articleText, osmText) {
+function build(facilityText, articleText, osmText, webLinkText) {
+  const webLinks = json(webLinkText, {});
   const articles = new Map(
     objects(articleText).map((r) => [
       r.id,
@@ -656,6 +733,9 @@ function build(facilityText, articleText, osmText) {
         gsi: safeUrl(r.国土地理院API_URL),
         article: articles.get(r.id),
         osm: osms.get(pid),
+        webLinks: (webLinks[r.id] || [])
+          .map((link) => ({ label: link.label, url: webUrl(link.url) }))
+          .filter((link) => link.label && link.url),
       };
     })
     .filter(
@@ -872,10 +952,18 @@ function detail(x) {
       )
       .join(""),
     info = Object.entries(a.info || {})
-      .map(
-        ([k, v]) =>
-          `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`,
-      )
+      .map(([k, v]) => {
+        const value =
+          isWebLinkKey(k) && x.webLinks.length
+            ? `<span class="web-links">${x.webLinks
+                .map(
+                  (link) =>
+                    `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)} <span aria-hidden="true">↗</span></a>`,
+                )
+                .join("")}</span>`
+            : escapeHtml(v);
+        return `<div><dt>${escapeHtml(k)}</dt><dd>${value}</dd></div>`;
+      })
       .join(""),
     coordinate = coordinateMode
       ? `<section class="coordinate-card"><h3>国土地理院 住所検索API取得座標</h3><p><strong>${x.lat.toFixed(6)}, ${x.lon.toFixed(6)}</strong></p>${x.gsi ? `<a href="${escapeHtml(x.gsi)}" target="_blank" rel="noreferrer">API取得URLを確認 ↗</a>` : ""}</section>`
@@ -1023,6 +1111,7 @@ function resetAll() {
   selectedCategory = "すべて";
   selectedTags.clear();
   selectedDistance = 0;
+  nearbyToken++;
   nearbyLocation = null;
   if (addressMarker) {
     map.removeLayer(addressMarker);
@@ -1040,16 +1129,33 @@ function init() {
       embeddedCsv("facility"),
       embeddedCsv("article"),
       embeddedCsv("osm"),
+      embeddedCsv("webLinks"),
     );
     if (!facilities.length) throw new Error("表示できる座標がありません");
     if (!L.Routing?.OSRMv1)
       throw new Error("ルート案内プラグインを読み込めません");
-    map = L.map("map").setView([35.89, 139.65], 11);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    if (!window.SaitamaBasemap)
+      throw new Error("背景地図の切り替え機能を読み込めません");
+    map = L.map("map", {
+      minZoom: SaitamaBasemap.MIN_ZOOM,
+      maxZoom: SaitamaBasemap.MAX_ZOOM,
+    }).setView([35.89, 139.65], 11);
+    const mapPanel = document.querySelector(".map-panel"),
+      provider = document.querySelector("#basemap-provider");
+    SaitamaBasemap.attach(map, {
+      container: mapPanel,
+      message: document.querySelector("#basemap-message"),
+      onChange: (basemap) => {
+        provider.textContent = basemap.provider;
+        provider.href = basemap.providerUrl;
+      },
+    });
+    // 出典の高さに合わせて、凡例と背景地図の案内が出典に重ならないようにする。
+    const credit = map.attributionControl?.getContainer();
+    if (credit && window.ResizeObserver)
+      new ResizeObserver(() =>
+        mapPanel.style.setProperty("--credit-height", `${credit.offsetHeight}px`),
+      ).observe(credit);
     layer = L.layerGroup().addTo(map);
     document.querySelector("#state").remove();
     filters();
