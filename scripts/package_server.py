@@ -20,6 +20,10 @@ LICENSES = [
     ("Leaflet Routing Machine 3.2.12", "vendor/leaflet-routing-machine/LICENSE.md"),
     ("MapLibre GL JS 6.19.0", "vendor/maplibre-gl/LICENSE.txt"),
     ("MapLibre GL Leaflet 0.1.4", "vendor/maplibre-gl-leaflet/LICENSE"),
+    ("PMTiles 4.5.0", "vendor/pmtiles/LICENSE"),
+    ("Protomaps Basemaps 5.7.2", "vendor/protomaps-basemaps/LICENSE.md"),
+    ("Noto Sans（背景地図の欧文フォント）", "vendor/protomaps-basemaps-assets/fonts/OFL.txt"),
+    ("Protomaps 背景地図アイコン（tangrams/icons）", "vendor/protomaps-basemaps-assets/sprites/LICENSE.md"),
 ]
 NOTICES_HEADER = """さいたまアート資源マップ 権利表記
 
@@ -28,10 +32,16 @@ NOTICES_HEADER = """さいたまアート資源マップ 権利表記
 - Leaflet Routing Machine 3.2.12：ISC
 - MapLibre GL JS 6.19.0：BSD-3-Clause
 - MapLibre GL Leaflet 0.1.4：ISC
+- PMTiles 4.5.0：BSD-3-Clause
+- Protomaps Basemaps 5.7.2：BSD-3-Clause（スタイルのデザインは CC0）
+- Noto Sans（背景地図の欧文フォント）：SIL Open Font License 1.1
+- 背景地図アイコン：tangrams/icons 由来、MIT
+
+■ 背景地図（tiles/ に同梱）
+- tiles/saitama-city_20261211_v1.pmtiles：Protomaps Basemap（https://protomaps.com/）形式。
+  © OpenStreetMap contributors, ODbL（https://www.openstreetmap.org/copyright）
 
 ■ 地図・外部サービス（同梱せず、閲覧時に取得）
-- 背景地図：OpenFreeMap（https://openfreemap.org/）, © OpenMapTiles（https://www.openmaptiles.org/）,
-  © OpenStreetMap contributors（https://www.openstreetmap.org/copyright）
 - 背景地図：国土地理院 地理院タイル（https://maps.gsi.go.jp/development/ichiran.html）
 - 住所検索：国土地理院 住所検索API
 - 徒歩ルート：OSRM / FOSSGIS（https://routing.openstreetmap.de/）、道路データ © OpenStreetMap contributors
@@ -49,6 +59,8 @@ HTACCESS_SAMPLE = """# Apache で .mjs などの Content-Type が正しく配信
 AddType text/javascript .mjs
 AddType image/webp .webp
 AddType application/manifest+json .webmanifest
+AddType application/vnd.pmtiles .pmtiles
+AddType application/x-protobuf .pbf
 """
 
 
@@ -66,8 +78,11 @@ def verify(public: Path) -> None:
     leaked = sorted(p.name for p in images.iterdir() if p.name not in allowed)
     if leaked:
         raise RuntimeError(f"掲載対象外の画像が含まれています: {', '.join(leaked)}")
+    # vendor/ の .json は背景地図のアイコン定義（スプライト）なので対象外。
     data_files = sorted(
-        str(p.relative_to(public)) for p in public.rglob("*") if p.suffix in {".csv", ".json"}
+        str(p.relative_to(public))
+        for p in public.rglob("*")
+        if p.suffix in {".csv", ".json"} and p.relative_to(public).parts[0] != "vendor"
     )
     if data_files:
         raise RuntimeError(f"元データが含まれています: {', '.join(data_files)}")

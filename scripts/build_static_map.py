@@ -95,7 +95,7 @@ def stage_pages(output: Path) -> None:
     for name in (MAP_HTML.name, "site.webmanifest"):
         shutil.copy2(REPOSITORY_ROOT / name, output / name)
     ignore = shutil.ignore_patterns(".DS_Store")
-    for name in ("assets", "vendor"):
+    for name in ("assets", "vendor", "tiles"):
         shutil.copytree(REPOSITORY_ROOT / name, output / name, ignore=ignore)
     (output / IMAGE_DIR).mkdir(parents=True)
     included = {public_id(i) for i in published_ids()}

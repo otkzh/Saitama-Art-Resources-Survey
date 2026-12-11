@@ -14,7 +14,9 @@ Node.js、PHP、データベース、URLリライトは不要です。
     site.webmanifest
     THIRD_PARTY_NOTICES.txt
     assets/                画面のスタイル・処理、アイコン、さいたま市の境界データ
-    vendor/                Leaflet、Leaflet Routing Machine、MapLibre GL JS、MapLibre GL Leaflet
+    tiles/                 背景地図（彩色・淡彩・街並み）のタイル（PMTiles、約31MB）
+    vendor/                Leaflet、Leaflet Routing Machine、MapLibre GL JS、MapLibre GL Leaflet、
+                           PMTiles、Protomaps Basemaps、背景地図のフォント・アイコン
     data/copyrighted/images/  掲載対象スポットの写真（WebP）
 
 
@@ -24,7 +26,7 @@ Node.js、PHP、データベース、URLリライトは不要です。
    ドメイン直下・サブディレクトリのどちらでも動きます（すべて相対パスで参照しています）。
 2. HTTPS の URL で index.html を開きます。
    現在地の取得はブラウザの仕様上 HTTPS が必須です。
-3. 下記「Content-Type の確認」と「公開前確認」を行います。
+3. 下記「Content-Type の確認」「Range 要求の確認」と「公開前確認」を行います。
 
 既存の版を差し替える場合は、旧版を公開領域の外へ退避してから、
 公開フォルダの中身を入れ替えてください（上書きだけだと、掲載から外したスポットの
@@ -41,9 +43,12 @@ Node.js、PHP、データベース、URLリライトは不要です。
   .webp          image/webp
   .png / .svg    image/png / image/svg+xml
   .webmanifest   application/manifest+json
+  .pmtiles       application/vnd.pmtiles（application/octet-stream でも動きます）
+  .pbf           application/x-protobuf（application/octet-stream でも動きます）
+  .json          application/json（vendor/ 内の背景地図アイコンの定義）
 
 特に .mjs（vendor/maplibre-gl/ の2ファイル）が text/javascript でないと、
-ベクター背景地図（シンプル・街歩き・ダーク）が読み込めず、地理院 淡色の背景に切り替わります。
+ベクター背景地図（彩色・淡彩・街並み）が読み込めず、空撮（航空写真）に切り替わります。
 
   確認例：curl -sI https://設置先/vendor/maplibre-gl/maplibre-gl.mjs | grep -i content-type
 
@@ -52,25 +57,43 @@ Node.js、PHP、データベース、URLリライトは不要です。
 - nginx：mime.types に「text/javascript mjs;」が無ければ追加します。
 
 
+■ Range 要求の確認
+
+背景地図のタイル（tiles/*.pmtiles）は、1つのファイルから必要な部分だけを
+HTTP の Range 要求で読み込みます。サーバが Range 要求に応えないと、
+ベクター背景地図が読み込めず、空撮（航空写真）に切り替わります。
+
+  確認例：curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-126' https://設置先/tiles/saitama-city_20261211_v1.pmtiles
+  → 206 と表示されれば対応しています（200 は非対応）。
+
+- Apache・nginx は標準で対応しています。
+- .pmtiles に gzip などの圧縮（Content-Encoding）をかけないでください。
+  タイルは中で圧縮済みで、圧縮をかけると Range 要求が正しく動かない場合があります。
+- CDN を通す場合も、Range 要求をそのまま通す設定にしてください。
+- フォルダ名に空白を含むファイル（vendor/protomaps-basemaps-assets/fonts/Noto Sans Regular/ など）があります。
+  アップロード時に名前が変わらないようにしてください。
+
+
 ■ キャッシュ
 
 index.html にデータを埋め込んでいるため、ファイル名にハッシュはありません。
 index.html、assets/、vendor/ はキャッシュする場合も再検証（no-cache または短い max-age）を推奨します。
 画像（data/copyrighted/images/）は差し替え頻度が低いため、長めのキャッシュでも構いません。
+tiles/ のファイル名には日付と版が入っており、更新時は別名のファイルになるため、長めのキャッシュでも構いません。
 
 
 ■ 外部通信
 
+背景地図の彩色・淡彩・街並みは、設置先（tiles/ と vendor/）から読み込みます。
 ブラウザから次のサーバへ直接通信します。設置先に Content-Security-Policy がある場合は許可してください。
 
-  tiles.openfreemap.org      背景地図（シンプル・街歩き・ダーク）のスタイル・タイル・文字・アイコン
-  cyberjapandata.gsi.go.jp   背景地図（地理院 淡色・標準・航空写真）
+  cyberjapandata.gsi.go.jp   背景地図（空撮）
   msearch.gsi.go.jp          住所から近くを探す（国土地理院 住所検索API）
   routing.openstreetmap.de   徒歩ルート（OSRM / FOSSGIS）
 
 CSP の目安（既存サイトの CSP を置き換えず、追加分として調整してください）：
-  connect-src  'self' https://tiles.openfreemap.org https://msearch.gsi.go.jp https://routing.openstreetmap.de
-  img-src      'self' data: blob: https://tiles.openfreemap.org https://cyberjapandata.gsi.go.jp
+  connect-src  'self' https://msearch.gsi.go.jp https://routing.openstreetmap.de
+  img-src      'self' data: blob: https://cyberjapandata.gsi.go.jp
   worker-src   'self' blob:
   script-src   'self'
   style-src    'self' 'unsafe-inline'   ← 画面の色分けで style 属性を使用しているため
@@ -88,8 +111,9 @@ CSP の目安（既存サイトの CSP を置き換えず、追加分として�
 ■ 地図・データの利用条件
 
 - 地図内の出典表示（右下）を CSS 等で隠さないでください。
-- OpenFreeMap：登録・APIキー不要、商用利用可。無保証で、サービス変更・停止の可能性があります。
-  https://openfreemap.org/tos/
+- 背景地図（彩色・淡彩・街並み）：OpenStreetMap のデータを Protomaps Basemap の形式にしたタイルです。
+  地図内の「Protomaps | © OpenStreetMap contributors」の表示を残してください。
+  範囲はさいたま市周辺だけで、範囲の外は背景が空白になります。
 - 地理院タイル：出典を表示してリアルタイムで利用します。過度な負荷を与える通信は遮断される場合があります。
   https://maps.gsi.go.jp/development/ichiran.html
   https://maps.gsi.go.jp/help/termsofuse.html
@@ -115,7 +139,8 @@ CSP の目安（既存サイトの CSP を置き換えず、追加分として�
 □ 一覧の最後までスクロールでき、最終カードの詳細を開ける
 □ キーワード検索・区／カテゴリ／タグの絞り込み・0件表示・条件解除が動く
 □ 写真が表示される（サブディレクトリに設置した場合も）
-□ 背景地図6種類を切り替えられ、再読み込み後も選んだ背景が復元される
+□ 背景地図4種類を切り替えられ、再読み込み後も選んだ背景が復元される
+□ 彩色・淡彩・街並みで、地名・道路名が表示され、空撮へ自動で切り替わらない
 □ 右下の出典が背景に合わせて変わる
 □ 「現在地で探す」で位置情報の許可を求められ、近い順に並ぶ（拒否しても一覧は使える）
 □ 「住所から近くを探す」で起点が表示される

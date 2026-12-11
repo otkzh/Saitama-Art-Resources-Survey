@@ -1287,17 +1287,6 @@ footer {
 .basemap-grid button[aria-pressed="true"] .basemap-check {
   display: inline;
 }
-.basemap-more {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  min-height: 40px;
-  padding: 5px 1px;
-  border: 0;
-  background: none;
-  font-size: 10px;
-}
 .basemap-swatch {
   position: relative;
   display: block;
@@ -1329,25 +1318,6 @@ footer {
   box-shadow: 0 0 0 1px #c8c6ba;
   transform: rotate(16deg);
 }
-.preview-streets {
-  background: linear-gradient(100deg, #d2e1c4 32%, #f4e6c4 32%, #f4e6c4 65%, #d0e3e9 65%);
-}
-.preview-streets::before {
-  background: #fff1a4;
-}
-.preview-pale {
-  background: #f6f5f1;
-}
-.preview-pale::after {
-  background: #c1d5e0;
-  box-shadow: none;
-}
-.preview-standard {
-  background: repeating-linear-gradient(14deg, #d5e6c6 0 9px, #ebebcd 9px 17px);
-}
-.preview-standard::before {
-  background: #f2d47b;
-}
 .preview-photo {
   background: repeating-linear-gradient(40deg, #4c6542 0 9px, #667450 9px 17px, #3b5b46 17px 22px);
 }
@@ -1356,14 +1326,35 @@ footer {
   background: #a7a492;
   box-shadow: 0 0 0 2px #353a2f;
 }
-.preview-dark {
-  border-color: #42505c;
-  background: #222d36;
+.preview-osm {
+  background: #f2efe9;
 }
-.preview-dark::before,
-.preview-dark::after {
-  background: #56616c;
-  box-shadow: 0 0 0 1px #394651;
+.preview-osm::before {
+  background: #e892a2;
+  box-shadow: 0 0 0 1px #c24e6b;
+}
+.preview-osm::after {
+  background: #fcd6a4;
+  box-shadow: 0 0 0 1px #c99a5b;
+}
+.preview-navi {
+  background: linear-gradient(110deg, #c3ecb2 28%, #f3f3ef 28%, #f3f3ef 72%, #aadaff 72%);
+}
+.preview-navi::before {
+  background: #fde293;
+  box-shadow: 0 0 0 1px #f2b33d;
+}
+.preview-navi::after {
+  box-shadow: 0 0 0 1px #d2d2d2;
+}
+.preview-buildings {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 6px, #f1efea 6px 9px),
+    repeating-linear-gradient(90deg, #c7bdb0 0 7px, #f1efea 7px 10px);
+}
+.preview-buildings::before,
+.preview-buildings::after {
+  box-shadow: 0 0 0 1px #c9c4ba;
 }
 .web-links {
   display: grid;
