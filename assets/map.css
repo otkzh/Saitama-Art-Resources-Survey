@@ -1356,6 +1356,43 @@ footer {
 .preview-buildings::after {
   box-shadow: 0 0 0 1px #c9c4ba;
 }
+.preview-osm-standard,
+.preview-osm-simple,
+.preview-osm-large {
+  background: linear-gradient(120deg, #c8facc 30%, #f2efe9 30%, #f2efe9 70%, #e0dfdf 70%);
+}
+.preview-osm-standard::before,
+.preview-osm-simple::before,
+.preview-osm-large::before {
+  background: #f9b29c;
+  box-shadow: 0 0 0 1px #c84e2f;
+}
+.preview-osm-standard::after,
+.preview-osm-simple::after,
+.preview-osm-large::after {
+  background: #fcd6a4;
+  box-shadow: 0 0 0 1px #a06b00;
+}
+.preview-osm-simple {
+  background: #f2efe9;
+}
+.preview-osm-large::before {
+  height: 12px;
+}
+.preview-osm-large::after {
+  width: 11px;
+}
+.preview-osm-pale {
+  background: linear-gradient(120deg, #e3fde5 30%, #f8f7f4 30%, #f8f7f4 70%, #efeeee 70%);
+}
+.preview-osm-pale::before {
+  background: #fcd8cd;
+  box-shadow: 0 0 0 1px #e3a797;
+}
+.preview-osm-pale::after {
+  background: #feead1;
+  box-shadow: 0 0 0 1px #cfb57f;
+}
 .web-links {
   display: grid;
   gap: 4px;

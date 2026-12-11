@@ -45,20 +45,25 @@ OSM由来データを公開・再利用する際は、[OpenStreetMapの著作権
 
 ### 背景地図を切り替える
 
-地図右上の「背景地図」から、彩色・淡彩・街並み・空撮（航空写真）の4種類を選べます。初期表示は彩色です。利用者が選んだ背景はブラウザの `localStorage`（`saitama-art-map.basemap.v1`）に保存し、再訪時に復元します。住所や現在地は保存しません。
+地図右上の「背景地図」から、標準・控えめ・すっきり・大きめ・彩色・淡彩・街並み・空撮（航空写真）の8種類を選べます。初期表示は標準です。利用者が選んだ背景はブラウザの `localStorage`（`saitama-art-map.basemap.v1`）に保存し、再訪時に復元します。住所や現在地は保存しません。
 
 | 表示 | 種類 | 配信元 |
 | --- | --- | --- |
-| 彩色・淡彩・街並み | ベクター | 同梱の `tiles/saitama-city_20261211_v1.pmtiles`（[Protomaps](https://protomaps.com/) 形式） |
+| 標準・控えめ・すっきり・大きめ・彩色・淡彩・街並み | ベクター | 同梱の `tiles/saitama-city_20261211_v1.pmtiles`（[Protomaps](https://protomaps.com/) 形式） |
 | 空撮（航空写真） | ラスター | [地理院タイル](https://maps.gsi.go.jp/development/ichiran.html) |
 
-ベクター背景は、さいたま市周辺（経度139.53〜139.80、緯度35.79〜36.03、ズーム0〜15）を収めたPMTilesファイルをサイトと同じ場所から配信します。OpenStreetMapのデータをProtomaps Basemapの形式にしたもので、範囲の外は背景が空白になります。描画には `vendor/maplibre-gl/` の MapLibre GL JS 6.19.0（BSD-3-Clause）と `vendor/maplibre-gl-leaflet/` の MapLibre GL Leaflet 0.1.4（ISC）を使い、PMTilesの読み込みに `vendor/pmtiles/` の PMTiles 4.5.0（BSD-3-Clause）、スタイルの生成に `vendor/protomaps-basemaps/` の Protomaps Basemaps 5.7.2（BSD-3-Clause）を使います。欧文フォント（Noto Sans、SIL OFL）とアイコンは `vendor/protomaps-basemaps-assets/` に同梱し、漢字・かなはブラウザのフォントで描きます。これらは初めてベクター背景を表示するときだけ読み込みます。
+ベクター背景は、さいたま市周辺（経度139.53〜139.80、緯度35.79〜36.03、ズーム0〜15）を収めたPMTilesファイルをサイトと同じ場所から配信します。OpenStreetMapのデータをProtomaps Basemapの形式にしたもので、地図はこの範囲の中だけを表示します。描画には `vendor/maplibre-gl/` の MapLibre GL JS 6.19.0（BSD-3-Clause）と `vendor/maplibre-gl-leaflet/` の MapLibre GL Leaflet 0.1.4（ISC）を使い、PMTilesの読み込みに `vendor/pmtiles/` の PMTiles 4.5.0（BSD-3-Clause）、スタイルの生成に `vendor/protomaps-basemaps/` の Protomaps Basemaps 5.7.2（BSD-3-Clause）を使います。欧文フォント（Noto Sans、SIL OFL）とアイコンは `vendor/protomaps-basemaps-assets/` に同梱し、漢字・かなはブラウザのフォントで描きます。これらは初めてベクター背景を表示するときだけ読み込みます。
 
 PMTilesはHTTPのRange要求で必要な部分だけを読むため、配信するサーバがRange要求（`206 Partial Content`）に対応している必要があります。GitHub Pages、一般的なApache・nginxは対応しています。Pythonの `python3 -m http.server` は対応していないため、ローカル確認ではRange要求に対応したサーバを使ってください。タイルを更新するときは、新しいファイルを `tiles/` に置き、`assets/basemap.js` の `PMTILES_URL` を書き換えます。ファイル名に日付と版を入れているので、ブラウザのキャッシュに古いタイルが残りません。背景は専用Paneに常に1枚だけ置き、切り替えてもスポット、現在地、ルート、表示位置は変わりません。
 
 ベクター背景を表示できない場合（WebGL2非対応、通信失敗、`file://` で開いた場合など）は、空撮（航空写真）へ一度だけ自動で切り替えます。空撮も取得できない場合は案内を表示し、一覧は引き続き使えます。出典は背景とズームに合わせて地図右下に表示します。URL・表示名・出典は `assets/basemap.js` にまとめています。
 
-ベクター背景の見た目は、彩色（OpenStreetMap標準レイヤーに近い配色）、淡彩（淡い地色・白い道路・黄色の高速道路）、街並み（建物を濃い色・輪郭・影で描く）の3種類です。いずれもProtomapsのLightの配色を、`assets/basemap.js` の `OSM_LIKE`・`NAVI_LIKE`・`BUILDING_FOCUS` で上書きしたもので、建物を不透明にして輪郭を付けます。建物のデータはズーム15まで（MapLibreのズームで14）は大きな建物が中心で、拡大するほど細かい建物が出ます。
+ベクター背景の見た目は2系統あります。並びは標準・控えめ・すっきり・大きめ・彩色・淡彩・街並み・空撮の順です。
+
+- 標準・控えめ・すっきり・大きめ：OpenStreetMap公式タイル（[OpenStreetMap Carto](https://github.com/gravitystorm/openstreetmap-carto)、CC0）の見た目を再現したもの。道路の種類ごとの色と線幅（`line-widths.yaml`）、土地利用・建物・川の色をOSM Cartoの定義から写し、`assets/basemap-osm.js` で描きます。地名・道路名・アイコンはProtomapsの文字レイヤーの色を変えて使うため、文字の配置とアイコンの絵柄は公式タイルと異なります。控えめは地図全体を白に寄せてスポットのピンを目立たせ、すっきりは店舗などのアイコン・番地・一方通行の矢印を外し、大きめは線と文字を1.35倍にします。画面の名前には「OSM」を出していません。
+- 彩色（OpenStreetMap標準レイヤーに近い配色）・淡彩（淡い地色・白い道路・黄色の高速道路）・街並み（建物を濃い色・輪郭・影で描く）：ProtomapsのLightの配色を、`assets/basemap.js` の `OSM_LIKE`・`NAVI_LIKE`・`BUILDING_FOCUS` で上書きしたもの。建物を不透明にして輪郭を付けます。
+
+地図の表示範囲は、タイルの収録範囲（`assets/basemap.js` の `TILE_BOUNDS`）に限っています。範囲の外へはドラッグできず、縮小は画面に範囲の外が入らないところまでです（画面の大きさに合わせて決まります）。タイルを範囲の違うものに替えるときは、`TILE_BOUNDS` も合わせて書き換えます（`pmtiles show` で確認できます）。建物のデータはズーム15まで（MapLibreのズームで14）は大きな建物が中心で、拡大するほど細かい建物が出ます。
 
 ### 現在地から徒歩ルートを表示する
 
@@ -88,6 +93,7 @@ flowchart LR
 - `index.html`：データを埋め込んだPure HTML + JavaScript版ビューア。静的ホスティングの入口であり、直接開いても利用可能
 - `assets/map.css`・`assets/map.js`：トップページのスタイルと地図ビューアの処理
 - `assets/basemap.js`：背景地図の一覧・出典・切り替えUI・自動切り替え
+- `assets/basemap-osm.js`：OpenStreetMap公式タイル風（OSM Carto 風）の背景地図の描き方
 - `assets/saitama-boundary.js`：近く検索の市内外判定に使うさいたま市の境界
 - `vendor/leaflet/`：静的版へ同梱したLeaflet.js 1.9.4
 - `vendor/leaflet-routing-machine/`：徒歩ルート表示用に同梱したLeaflet Routing Machine 3.2.12
@@ -127,7 +133,7 @@ python3 scripts/build_static_map.py
 
 `index.html` をダブルクリックするか、ブラウザへドラッグすると `file://` のまま表示できます。施設CSV、記事CSV、OSM照合CSV、WebリンクはBase64としてHTML内に埋め込まれ、Leaflet.jsとLeaflet Routing Machine本体も `vendor/` から読み込むため、React、Node.js、ビルド環境、ローカルHTTPサーバーは不要です。
 
-記事画像は `data/copyrighted/images/` のWebPを相対パスで表示します。このため、`index.html`、`assets/`、`data/`、`tiles/`、`vendor/` の位置関係を維持してください。地理院タイルの背景と徒歩ルートの取得にはインターネット接続が必要です。`file://` ではベクター背景（彩色・淡彩・街並み）を表示できないため、空撮（航空写真）に切り替わります。全種類の背景はHTTPSの静的ホスティング、またはRange要求に対応した `http://localhost` のサーバで確認してください。
+記事画像は `data/copyrighted/images/` のWebPを相対パスで表示します。このため、`index.html`、`assets/`、`data/`、`tiles/`、`vendor/` の位置関係を維持してください。地理院タイルの背景と徒歩ルートの取得にはインターネット接続が必要です。`file://` ではベクター背景（標準・控えめ・すっきり・大きめ・彩色・淡彩・街並み）を表示できないため、空撮（航空写真）に切り替わります。全種類の背景はHTTPSの静的ホスティング、またはRange要求に対応した `http://localhost` のサーバで確認してください。
 
 現在地の取得にはブラウザ上で位置情報の利用許可が必要です。ブラウザによっては `file://` で位置情報を利用できないため、その場合はHTTPSの静的ホスティング、または `http://localhost` から開いてください。位置情報はブラウザ内でルート検索に使用し、このリポジトリのCSVへ保存しません。
 

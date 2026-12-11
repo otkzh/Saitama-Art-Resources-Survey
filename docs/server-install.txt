@@ -14,7 +14,7 @@ Node.js、PHP、データベース、URLリライトは不要です。
     site.webmanifest
     THIRD_PARTY_NOTICES.txt
     assets/                画面のスタイル・処理、アイコン、さいたま市の境界データ
-    tiles/                 背景地図（彩色・淡彩・街並み）のタイル（PMTiles、約31MB）
+    tiles/                 背景地図（標準・控えめ・すっきり・大きめ・彩色・淡彩・街並み）のタイル（PMTiles、約31MB）
     vendor/                Leaflet、Leaflet Routing Machine、MapLibre GL JS、MapLibre GL Leaflet、
                            PMTiles、Protomaps Basemaps、背景地図のフォント・アイコン
     data/copyrighted/images/  掲載対象スポットの写真（WebP）
@@ -48,7 +48,7 @@ Node.js、PHP、データベース、URLリライトは不要です。
   .json          application/json（vendor/ 内の背景地図アイコンの定義）
 
 特に .mjs（vendor/maplibre-gl/ の2ファイル）が text/javascript でないと、
-ベクター背景地図（彩色・淡彩・街並み）が読み込めず、空撮（航空写真）に切り替わります。
+ベクター背景地図（標準・控えめ・すっきり・大きめ・彩色・淡彩・街並み）が読み込めず、空撮（航空写真）に切り替わります。
 
   確認例：curl -sI https://設置先/vendor/maplibre-gl/maplibre-gl.mjs | grep -i content-type
 
@@ -84,7 +84,7 @@ tiles/ のファイル名には日付と版が入っており、更新時は別�
 
 ■ 外部通信
 
-背景地図の彩色・淡彩・街並みは、設置先（tiles/ と vendor/）から読み込みます。
+背景地図の標準・控えめ・すっきり・大きめ・彩色・淡彩・街並みは、設置先（tiles/ と vendor/）から読み込みます。
 ブラウザから次のサーバへ直接通信します。設置先に Content-Security-Policy がある場合は許可してください。
 
   cyberjapandata.gsi.go.jp   背景地図（空撮）
@@ -111,9 +111,9 @@ CSP の目安（既存サイトの CSP を置き換えず、追加分として�
 ■ 地図・データの利用条件
 
 - 地図内の出典表示（右下）を CSS 等で隠さないでください。
-- 背景地図（彩色・淡彩・街並み）：OpenStreetMap のデータを Protomaps Basemap の形式にしたタイルです。
+- 背景地図（標準・控えめ・すっきり・大きめ・彩色・淡彩・街並み）：OpenStreetMap のデータを Protomaps Basemap の形式にしたタイルです。
   地図内の「Protomaps | © OpenStreetMap contributors」の表示を残してください。
-  範囲はさいたま市周辺だけで、範囲の外は背景が空白になります。
+  範囲はさいたま市周辺だけで、地図もこの範囲の中だけを表示します。
 - 地理院タイル：出典を表示してリアルタイムで利用します。過度な負荷を与える通信は遮断される場合があります。
   https://maps.gsi.go.jp/development/ichiran.html
   https://maps.gsi.go.jp/help/termsofuse.html
@@ -139,8 +139,8 @@ CSP の目安（既存サイトの CSP を置き換えず、追加分として�
 □ 一覧の最後までスクロールでき、最終カードの詳細を開ける
 □ キーワード検索・区／カテゴリ／タグの絞り込み・0件表示・条件解除が動く
 □ 写真が表示される（サブディレクトリに設置した場合も）
-□ 背景地図4種類を切り替えられ、再読み込み後も選んだ背景が復元される
-□ 彩色・淡彩・街並みで、地名・道路名が表示され、空撮へ自動で切り替わらない
+□ 背景地図8種類を切り替えられ、再読み込み後も選んだ背景が復元される
+□ 標準・控えめ・すっきり・大きめ・彩色・淡彩・街並みで、地名・道路名が表示され、空撮へ自動で切り替わらない
 □ 右下の出典が背景に合わせて変わる
 □ 「現在地で探す」で位置情報の許可を求められ、近い順に並ぶ（拒否しても一覧は使える）
 □ 「住所から近くを探す」で起点が表示される

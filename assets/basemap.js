@@ -12,6 +12,8 @@
   const GSI_LIST = "https://maps.gsi.go.jp/development/ichiran.html";
   // 背景地図のタイル。更新時はファイルを差し替えてここを書き換える。
   const PMTILES_URL = asset("../tiles/saitama-city_20261211_v1.pmtiles");
+  // そのタイルの収録範囲（PMTilesのヘッダーの bounds）。地図はこの範囲の中だけを表示する。
+  const TILE_BOUNDS = [[35.79, 139.53], [36.03, 139.8]];
   // 文字（グリフ）とアイコン（スプライト）。波括弧をURLエンコードさせないため、フォルダだけをURLにする。
   const PROTOMAPS_ASSETS = asset("../vendor/protomaps-basemaps-assets/");
   const PROTOMAPS = { provider: "Protomaps", providerUrl: "https://protomaps.com/" };
@@ -80,12 +82,17 @@
   };
 
   const BASEMAPS = [
+    // OpenStreetMap 公式タイル（OSM Carto）に近い見た目。描き方は basemap-osm.js。
+    { id: "osm-standard", label: "標準", fullLabel: "標準", kind: "vector", preview: "osm-standard", flavor: "light", carto: {}, ...PROTOMAPS },
+    { id: "osm-pale", label: "控えめ", fullLabel: "控えめ（ピンが目立つ）", kind: "vector", preview: "osm-pale", flavor: "light", carto: { fade: 0.45 }, ...PROTOMAPS },
+    { id: "osm-simple", label: "すっきり", fullLabel: "すっきり（店舗などのアイコンなし）", kind: "vector", preview: "osm-simple", flavor: "light", carto: { simple: true }, ...PROTOMAPS },
+    { id: "osm-large", label: "大きめ", fullLabel: "大きめ（線と文字を拡大）", kind: "vector", preview: "osm-large", flavor: "light", carto: { scale: 1.35 }, ...PROTOMAPS },
     { id: "osm", label: "彩色", fullLabel: "彩色（道路を色分け）", kind: "vector", preview: "osm", flavor: "light", ...OSM_LIKE, ...PROTOMAPS },
     { id: "navi", label: "淡彩", fullLabel: "淡彩（すっきり）", kind: "vector", preview: "navi", flavor: "light", ...NAVI_LIKE, ...PROTOMAPS },
     { id: "buildings", label: "街並み", fullLabel: "街並み（建物を強調）", kind: "vector", preview: "buildings", flavor: "light", ...BUILDING_FOCUS, ...PROTOMAPS },
     { id: "seamlessphoto", label: "空撮", fullLabel: "空撮（航空写真）", kind: "raster", preview: "photo", url: "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", provider: "地理院タイル", providerUrl: GSI_LIST },
   ];
-  const DEFAULT_BASEMAP = "osm";
+  const DEFAULT_BASEMAP = "osm-standard";
   // ベクター背景を表示できないときに切り替える背景（WebGL2・ES Moduleが不要なラスター）。
   const FALLBACK_BASEMAP = "seamlessphoto";
   const STORAGE_KEY = "saitama-art-map.basemap.v1";
@@ -157,10 +164,11 @@
           loadScript(asset("../vendor/maplibre-gl-leaflet/leaflet-maplibre-gl.js")),
           loadScript(asset("../vendor/pmtiles/pmtiles.js")),
           loadScript(asset("../vendor/protomaps-basemaps/basemaps.js")),
+          loadScript(asset("./basemap-osm.js")),
         ]);
         if (!window.MaplibreGLLeaflet?.maplibreGL)
           throw new Error("MapLibre GL Leaflet を初期化できません");
-        if (!window.pmtiles?.Protocol || !window.basemaps?.layers)
+        if (!window.pmtiles?.Protocol || !window.basemaps?.layers || !window.SaitamaOsmStyle)
           throw new Error("PMTiles・Protomaps を初期化できません");
         // pmtiles:// のURLを、HTTPのRange要求で同梱ファイルから読む。
         window.maplibregl.addProtocol("pmtiles", new window.pmtiles.Protocol().tile);
@@ -213,8 +221,16 @@
       landcover: { ...base.landcover, ...colors.landcover },
       pois: { ...base.pois, ...colors.pois },
     };
-    let list = layers("protomaps", flavor, { lang: "ja" });
-    if (basemap.buildings) list = emphasizeBuildings(list, basemap.buildings);
+    let list;
+    if (basemap.carto) {
+      // 地色・道路などは OSM Carto 風に描き、文字だけ Protomaps のレイヤーを色を変えて使う。
+      const osm = window.SaitamaOsmStyle;
+      const labels = layers("protomaps", { ...flavor, ...osm.LABEL_COLORS }, { labelsOnly: true, lang: "ja" });
+      list = osm.finish([...osm.baseLayers("protomaps"), ...labels], basemap.carto);
+    } else {
+      list = layers("protomaps", flavor, { lang: "ja" });
+      if (basemap.buildings) list = emphasizeBuildings(list, basemap.buildings);
+    }
     return {
       version: 8,
       glyphs: `${PROTOMAPS_ASSETS}fonts/{fontstack}/{range}.pbf`,
@@ -420,7 +436,30 @@
    * 地図パネルへ切り替えUIを追加し、保存済みの背景を表示する。
    * onChange には現在の背景定義が渡される（フッターの表記更新用）。
    */
+  /**
+   * 表示範囲をタイルの収録範囲に限る。範囲の外へはドラッグできず、縮小は画面に範囲の外が
+   * 入らないところまで（画面の大きさが変わるたびに計算し直す）。この縮小の限度は整数とは
+   * 限らないが、Leaflet は限度より小さい値を限度に合わせ、それより上は整数のズームに揃える。
+   */
+  function limitToTiles(map) {
+    const bounds = L.latLngBounds(TILE_BOUNDS);
+    map.options.maxBoundsViscosity = 1;
+    map.setMaxBounds(bounds);
+    const fit = () => {
+      const size = map.getSize();
+      if (!size.x || !size.y) return;
+      // ズーム0での範囲の大きさ（px）から、画面を範囲で覆いきるズームを求める。
+      const nw = map.project(bounds.getNorthWest(), 0);
+      const se = map.project(bounds.getSouthEast(), 0);
+      const cover = Math.log2(Math.max(size.x / (se.x - nw.x), size.y / (se.y - nw.y)));
+      map.setMinZoom(Math.max(MIN_ZOOM, Math.ceil(cover * 100) / 100));
+    };
+    fit();
+    map.on("resize", fit);
+  }
+
   function attach(map, { container, message, onChange } = {}) {
+    limitToTiles(map);
     let current = readPreference();
     const root = document.createElement("div");
     root.className = "basemap-switcher";
@@ -489,5 +528,5 @@
     return background;
   }
 
-  window.SaitamaBasemap = { BASEMAPS, MIN_ZOOM, MAX_ZOOM, attach, getBasemap };
+  window.SaitamaBasemap = { BASEMAPS, MIN_ZOOM, MAX_ZOOM, TILE_BOUNDS, attach, getBasemap };
 })();

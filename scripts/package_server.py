@@ -40,6 +40,8 @@ NOTICES_HEADER = """さいたまアート資源マップ 権利表記
 ■ 背景地図（tiles/ に同梱）
 - tiles/saitama-city_20261211_v1.pmtiles：Protomaps Basemap（https://protomaps.com/）形式。
   © OpenStreetMap contributors, ODbL（https://www.openstreetmap.org/copyright）
+- 背景地図「標準・控えめ・すっきり・大きめ」の配色と線幅：OpenStreetMap Carto
+  （https://github.com/gravitystorm/openstreetmap-carto、CC0）の定義を参考に作成
 
 ■ 地図・外部サービス（同梱せず、閲覧時に取得）
 - 背景地図：国土地理院 地理院タイル（https://maps.gsi.go.jp/development/ichiran.html）
