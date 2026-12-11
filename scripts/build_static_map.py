@@ -28,14 +28,32 @@ WEB_LINKS = "data/spot-web-links.json"
 PENDING_CONTACT_IDS = {"5", "7", "11", "17", "21", "22", "23", "25", "27", "28", "35"}
 PENDING_PUBLIC_IDS = {f"ACS{int(spot_id):04d}" for spot_id in PENDING_CONTACT_IDS}
 IMAGE_DIR = Path("data/copyrighted/images")
+
+
+def published_ids() -> set[str]:
+    """地図に表示する施設ID。掲載保留と、国土地理院座標のない施設を除く。"""
+    path = REPOSITORY_ROOT / DATASETS["facility"][0]
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        return {
+            row["id"]
+            for row in csv.DictReader(source)
+            if row["id"] not in PENDING_CONTACT_IDS
+            and row.get("国土地理院緯度")
+            and row.get("国土地理院経度")
+        }
+
+
+def public_id(spot_id: str) -> str:
+    return f"ACS{int(spot_id):04d}"
 START_MARKER = "<!-- STATIC_DATA_START -->"
 END_MARKER = "<!-- STATIC_DATA_END -->"
 
 
 def encoded_datasets() -> dict[str, str]:
     datasets = {}
+    included = published_ids()
     for name, (relative_path, id_column) in DATASETS.items():
-        excluded_ids = PENDING_PUBLIC_IDS if name == "osm" else PENDING_CONTACT_IDS
+        included_ids = {public_id(i) for i in included} if name == "osm" else included
         filtered = io.StringIO(newline="")
         with (REPOSITORY_ROOT / relative_path).open(encoding="utf-8-sig", newline="") as source:
             rows = csv.reader(source)
@@ -43,13 +61,13 @@ def encoded_datasets() -> dict[str, str]:
             id_index = headers.index(id_column)
             writer = csv.writer(filtered)
             writer.writerow(headers)
-            writer.writerows(row for row in rows if row and row[id_index] not in excluded_ids)
+            writer.writerows(row for row in rows if row and row[id_index] in included_ids)
         datasets[name] = base64.b64encode(filtered.getvalue().encode("utf-8-sig")).decode("ascii")
     links = json.loads((REPOSITORY_ROOT / WEB_LINKS).read_text(encoding="utf-8"))
     for spot_id, entries in links.items():
         if not all(re.match(r"https?://", entry.get("url", "")) and entry.get("label") for entry in entries):
             raise ValueError(f"{WEB_LINKS} の施設ID {spot_id} に不正なリンクがあります")
-    published = {key: value for key, value in links.items() if key not in PENDING_CONTACT_IDS}
+    published = {key: value for key, value in links.items() if key in included}
     datasets["webLinks"] = base64.b64encode(
         json.dumps(published, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     ).decode("ascii")
@@ -76,18 +94,17 @@ def stage_pages(output: Path) -> None:
     output.mkdir(parents=True)
     for name in (MAP_HTML.name, "site.webmanifest"):
         shutil.copy2(REPOSITORY_ROOT / name, output / name)
+    ignore = shutil.ignore_patterns(".DS_Store")
     for name in ("assets", "vendor"):
-        shutil.copytree(REPOSITORY_ROOT / name, output / name)
+        shutil.copytree(REPOSITORY_ROOT / name, output / name, ignore=ignore)
     (output / IMAGE_DIR).mkdir(parents=True)
+    included = {public_id(i) for i in published_ids()}
     for source in (REPOSITORY_ROOT / IMAGE_DIR).iterdir():
-        if source.is_dir() and source.name not in PENDING_PUBLIC_IDS:
-            shutil.copytree(source, output / IMAGE_DIR / source.name)
+        if source.is_dir() and source.name in included:
+            shutil.copytree(source, output / IMAGE_DIR / source.name, ignore=ignore)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pages-dir", type=Path, help="New directory for the GitHub Pages files")
-    args = parser.parse_args()
+def embed_static_data() -> None:
     payload = json.dumps(encoded_datasets(), ensure_ascii=True, separators=(",", ":"))
     replacement = (
         f'{START_MARKER}\n'
@@ -102,6 +119,13 @@ def main() -> None:
         raise RuntimeError(f"{MAP_HTML.name} static data markers were not found exactly once")
     write_atomic(MAP_HTML, updated)
     print(f"Embedded filtered CSV datasets into {MAP_HTML.name}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pages-dir", type=Path, help="New directory for the GitHub Pages files")
+    args = parser.parse_args()
+    embed_static_data()
 
     if args.pages_dir is not None:
         stage_pages(args.pages_dir)

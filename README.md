@@ -125,7 +125,17 @@ python3 scripts/build_static_map.py
 
 現在地の取得にはブラウザ上で位置情報の利用許可が必要です。ブラウザによっては `file://` で位置情報を利用できないため、その場合はHTTPSの静的ホスティング、または `http://localhost` から開いてください。位置情報はブラウザ内でルート検索に使用し、このリポジトリのCSVへ保存しません。
 
-CSVや掲載対象を更新した場合は `python3 scripts/build_static_map.py` を再実行してください。連絡がついていない調査先は `scripts/build_static_map.py` の `PENDING_CONTACT_IDS` で管理します。GitHub Pages では同じスクリプトで公開用ファイルを生成し、該当施設の画像と元の調査データを配信対象から除外します。
+CSVや掲載対象を更新した場合は `python3 scripts/build_static_map.py` を再実行してください。連絡がついていない調査先は `scripts/build_static_map.py` の `PENDING_CONTACT_IDS` で管理します。掲載保留の施設と国土地理院座標のない施設は、埋め込みデータから除外します。GitHub Pages では同じスクリプトで公開用ファイルを生成し、表示対象外の画像と元の調査データを配信対象から除外します。
+
+## 外部サーバへの設置
+
+```bash
+python3 scripts/package_server.py
+```
+
+`dist/saitama-art-map-server-YYYYMMDD/` とそのZIPを作成します。`public/` の中身だけを公開フォルダへアップロードしてください。ZIPには設置手順（`INSTALL.txt`、元は `docs/server-install.txt`）、権利表記（`THIRD_PARTY_NOTICES.txt`）、Apache用の設定例（`htaccess-sample.txt`）を同梱しています。
+
+公開ファイルは地図に表示するスポット（掲載保留と座標のない施設を除く）のデータと画像に限定し、元CSVは含めません。作成時にこれを自動で確認します。設置先では `.mjs` が `text/javascript` で配信されること、HTTPSで開くこと、CSPで外部通信先を許可することを確認してください。詳細は `docs/server-install.txt` を参照してください。
 
 ## 現在の収録状況
 
